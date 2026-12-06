@@ -36,7 +36,7 @@ export const invNoS = s => invNo(s.no, s.series);
 /* ----- derived data: stock, balances, accounts, profit ----- */
 /* ----- invoices in French: used by the app's printed invoice ----- */
 // Shop details printed on invoices. Empty settings fall back to these placeholders: set the real ones in Shop settings → Invoice details.
-export const SHOP_DEFAULTS = {shopName: 'NOM DE LA BOUTIQUE', tagline: 'Électronique · Électroménager', address: 'Adresse de la boutique', phone: '(+224) 6XX XX XX XX', email: '', city: 'Conakry', footer: 'Les marchandises vendues ne sont ni reprises, ni échangées'};
+export const SHOP_DEFAULTS = {shopName: 'NOM DE LA BOUTIQUE', tagline: 'Plomberie · Électroménager · Électronique', address: 'Adresse de la boutique', phone: '(+224) 6XX XX XX XX', email: '', city: 'Conakry', footer: 'Les marchandises vendues ne sont ni reprises, ni échangées'};
 export function shopInfoOf(settings = {}){ const o = {}; for (const k of Object.keys(SHOP_DEFAULTS)){ const v = settings[k]; o[k] = v != null && String(v).trim() !== '' ? String(v) : SHOP_DEFAULTS[k]; } return o; }
 export function enLettres(n){
   n = Math.round(Math.abs(n));

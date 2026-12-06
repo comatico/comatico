@@ -1,6 +1,6 @@
 # Shop ERP
 
-Stock, market purchases and imports (with landed cost), sales and invoices, customer credit, supplier balances, expenses and profit reports for an electronics and appliance shop.
+Stock, market purchases and imports (with landed cost), sales and invoices, customer credit, supplier balances, expenses and profit reports for a plumbing shop that also sells appliances and electronics.
 
 - Runs in any browser, on phone or computer. Can be added to the home screen like an app.
 - Keeps working without internet. Sales, payments and expenses are saved on the device and upload on their own when the connection returns.
@@ -57,7 +57,7 @@ The cost of a product is the weighted average (CMUP) of what came into stock wit
 
 ## Special orders and documents
 
-For goods bought at the market for one client and sold straight away, make a product such as "Accessoires – divers" and tick **Special order**. It keeps no stock. On the sale you type the client's price, what you paid and which account paid; that account goes down on the sale date and the sale's cost is exact, so profit is right for every order. The printed invoice shows only the client's price.
+For goods bought at the market for one client and sold straight away, make a product such as "Plomberie – divers" and tick **Special order**. It keeps no stock. On the sale you type the client's price, what you paid and which account paid; that account goes down on the sale date and the sale's cost is exact, so profit is right for every order. The printed invoice shows only the client's price.
 
 Any sale can carry photos and PDFs (market receipt, client's list): attach them in the cart or later from the invoice. A saved purchase can carry them too (supplier invoice, BL, receipts), from the purchase screen. Photos are shrunk to about 1600 px; PDFs can be up to 4 MB. Firebase Storage needs a paid plan, so files are stored in Firestore itself, cut into parts under the 1 MB document limit, and downloaded only when someone opens them.
 

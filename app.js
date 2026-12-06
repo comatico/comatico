@@ -14,7 +14,7 @@ const CURRENCIES = ['GNF','USD','EUR','CNY','AED'];
 const IMPORT_EXTRAS = ['Sea freight','Customs duties','Transit agent','Port & handling','Transport to shop'];
 const MARKET_EXTRAS = ['Transport','Loading & porters'];
 const ADJ_REASONS = ['Opening stock','Stock count correction','Damaged or lost','Own use','Other increase','Other decrease'];
-const DEFAULT_CATS = ['Electronics','Appliances'];
+const DEFAULT_CATS = ['Plumbing','Appliances','Electronics'];
 const ROUTES = ['home','sell','sales','stock','purchases','customers','suppliers','expenses','reports','money','shop','team'];
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const APP_VERSION = '2026-12-06 · 26';
@@ -427,7 +427,7 @@ function authErr(e){
   };
   return m[c] || 'Couldn’t sign in. Try again.';
 }
-const gateBrand = () => `<div class="brand"><span class="brand-mark">${esc(S.settings.shopName ? initials() : 'ERP')}</span><span><span class="brand-name">${esc(S.settings.shopName || 'Shop ERP')}</span><br><span class="brand-sub">Electronics · Appliances</span></span></div>`;
+const gateBrand = () => `<div class="brand"><span class="brand-mark">${esc(S.settings.shopName ? initials() : 'ERP')}</span><span><span class="brand-name">${esc(S.settings.shopName || 'Shop ERP')}</span><br><span class="brand-sub">Plumbing · Appliances</span></span></div>`;
 function renderGate(){
   const g = UI.gate, el = $('#gate');
   let h = '';
@@ -504,7 +504,7 @@ function renderRail(){
   const low = Object.keys(S.products).filter(isLow).length;
   const [cls, txt] = syncInfo();
   $('#rail').innerHTML = `
-    <a class="brand" href="#home"><span class="brand-mark">${esc(initials())}</span><span><span class="brand-name">${esc(shopName())}</span><br><span class="brand-sub">Electronics · Appliances</span></span></a>
+    <a class="brand" href="#home"><span class="brand-mark">${esc(initials())}</span><span><span class="brand-name">${esc(shopName())}</span><br><span class="brand-sub">Plumbing · Appliances</span></span></a>
     ${NAV().map(g => `<div class="navgroup"><div class="navlabel">${g.group}</div>${g.items.map(([r, l, i]) => `<a class="navlink" href="#${r}"${UI.view === r ? ' aria-current="page"' : ''}>${ic(i)}<span>${l}</span>${r === 'stock' && low ? `<span class="badge" title="Low stock">${low}</span>` : ''}</a>`).join('')}</div>`).join('')}
     <div class="rail-foot">
       ${S.isOwner ? `<a class="navlink" href="#team"${UI.view === 'team' ? ' aria-current="page"' : ''}>${ic('team')}<span>Team</span></a>` : ''}
@@ -1336,11 +1336,11 @@ function productModal(id, o = {}){
       const x = D.prod[pid] || {stock:0, avg:0, transit:0, moves:0, sold:0};
       const form = `<div class="form">
         <div class="field full"><label for="pm-name">Product name</label><input id="pm-name" class="inp" value="${esc(st.name)}" data-bind="name" placeholder="e.g. Fridge LG 260 L, or PVC pipe 32 mm"></div>
-        <div class="field"><label for="pm-cat">Category</label><input id="pm-cat" class="inp" list="pm-cats" value="${esc(st.category)}" data-bind="category" placeholder="Electronics or Appliances"><datalist id="pm-cats">${allCats().map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
+        <div class="field"><label for="pm-cat">Category</label><input id="pm-cat" class="inp" list="pm-cats" value="${esc(st.category)}" data-bind="category" placeholder="Plumbing, Appliances…"><datalist id="pm-cats">${allCats().map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
         <div class="field"><label for="pm-brand">Brand</label><input id="pm-brand" class="inp" value="${esc(st.brand)}" data-bind="brand" placeholder="LG, Samsung, Grohe…"></div>
         <div class="field"><label for="pm-sku">Code / model</label><input id="pm-sku" class="inp" value="${esc(st.sku)}" data-bind="sku" placeholder="Optional"></div>
         <div class="field"><label for="pm-unit">Sold by</label><select id="pm-unit" class="inp" data-bind="unit">${opts(UNITS, st.unit)}</select></div>
-        <div class="field full"><label class="check" for="pm-special"><input type="checkbox" id="pm-special" data-bind="special" data-in="special"${st.special ? ' checked' : ''}><span><b>Special order</b> — bought at the market for a client, no stock kept</span></label><span class="hint">Each time you sell it you type what you paid and which account paid. Good for “Accessoires – divers”.</span></div>
+        <div class="field full"><label class="check" for="pm-special"><input type="checkbox" id="pm-special" data-bind="special" data-in="special"${st.special ? ' checked' : ''}><span><b>Special order</b> — bought at the market for a client, no stock kept</span></label><span class="hint">Each time you sell it you type what you paid and which account paid. Good for “Plomberie – divers”.</span></div>
         ${st.special ? '' : `<div class="field"><label for="pm-price">Sale price (GNF)</label><input id="pm-price" class="inp n" inputmode="decimal" value="${esc(st.price)}" data-bind="price" data-sa placeholder="0"></div>
         <div class="field"><label for="pm-cost">Cost price (GNF)</label><input id="pm-cost" class="inp n" inputmode="decimal" value="${esc(st.cost)}" data-bind="cost" data-sa placeholder="0"><span class="hint">${id && x.costQty > 0 ? 'The cost used comes from the stock entries below: correct a wrong one there' : id ? 'Used until stock comes in with a cost' : 'The opening stock is valued at this cost'}</span></div>
         <div class="field"><label for="pm-min">Reorder when stock reaches</label><input id="pm-min" class="inp n" inputmode="decimal" value="${esc(st.min)}" data-bind="min" placeholder="0"></div>
