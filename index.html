@@ -356,6 +356,18 @@ button.tile{font:inherit;color:inherit;text-align:left;cursor:pointer}
 button.tile:hover{border-color:var(--line-strong)}
 .tile .v.negv{color:var(--bad)}
 .li .amt.in{color:var(--good)}
+/* cash book (money in / out only) */
+.cbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px}
+.cbtn{display:flex;align-items:center;justify-content:center;gap:8px;height:56px;border-radius:12px;border:0;font-weight:700;font-size:15px;cursor:pointer;color:#fff}
+.cbtn .i{width:20px;height:20px}
+.cbtn.in{background:var(--good)}
+.cbtn.out{background:var(--bad)}
+.cbtn:hover{filter:brightness(1.07)}
+.cb-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:2px 0 12px}
+.cb-month{min-width:84px;text-align:center}
+.cb-list .amt .sub{display:block;font-weight:400}
+.cb-list .amt.out{color:var(--bad)}
+.tbl tr.tot td{font-weight:700;border-top:1.5px solid var(--line-strong)}
 div.li{cursor:default}
 div.li:hover{background:none}
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}

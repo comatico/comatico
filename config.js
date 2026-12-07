@@ -16,3 +16,7 @@ export const firebaseConfig = {
 };
 
 export const ownerEmails = ["ahmadkasherha4@gmail.com"];
+
+// true: the app opens as a simple cash book (money in / money out, with a reason and a note).
+// The owner can switch to the full app (sales, stock, purchases…) in Shop settings.
+export const startInSimpleMode = true;

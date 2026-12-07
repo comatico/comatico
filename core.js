@@ -1,7 +1,7 @@
 // core.js: the shop's calculations, used by the web app (app.js).
 // No screens and no database here. makeCore(S) works on the records in S: one object per collection, keyed by id.
 'use strict';
-export const COLS = ['config','members','products','customers','suppliers','purchases','adjustments','sales','payments','expenses','accounts','transfers','equity','cashcounts','rates','debts','supdebts'];
+export const COLS = ['config','members','products','customers','suppliers','purchases','adjustments','sales','payments','expenses','accounts','transfers','equity','cashcounts','rates','debts','supdebts','cashbook'];
 export const EXP_CATS = ['Rent','Salaries','Transport & fuel','Electricity & generator','Phone & internet','Taxes & fees','Repairs & maintenance','Meals','Other'];
 // Older records only say how they were paid; this maps them to the matching account.
 export const METHOD_ACC = {'Cash':'cash', 'Orange Money':'orange', 'MTN MoMo':'mtn', 'Bank transfer':'bank', 'Cheque':'bank'};
@@ -164,7 +164,7 @@ export function makeCore(S){
     const acc = {}, extraCosts = [];
     for (const [id, a] of Object.entries(S.accounts)) acc[id] = {bal: +a.opening || 0, from: a.openingDate || '', cur: a.currency || 'GNF', rows: [], lastCount: null};
     const accOf = r => { if (r.accountId && acc[r.accountId]) return r.accountId; const m = METHOD_ACC[r.method]; return m && acc[m] ? m : ''; };
-    const mv = (id, date, amt, kind, what, sub, act, at) => { const x = acc[id]; if (!x || !amt || !date || (x.from && date < x.from)) return; x.bal += amt; x.rows.push({date, amt, kind, what, sub, act, at: at || ''}); };
+    const mv = (id, date, amt, kind, what, sub, act, at, ref) => { const x = acc[id]; if (!x || !amt || !date || (x.from && date < x.from)) return; x.bal += amt; x.rows.push({date, amt, kind, what, sub, act, at: at || '', ref: ref || ''}); };
     const nm = id => (S.accounts[id] || {}).name || '?';
     for (const s of sales) if (!s.void && s.paid) mv(accOf(s), s.date, s.paid, 'sale', `Sale ${invNoS(s)}`, custName(s), `data-act="openSale" data-id="${s.id}"`, s.at);
     for (const s of sales) if (!s.void) for (const i of s.items) if (i.special && i.costAcc && acc[i.costAcc] && acc[i.costAcc].cur !== 'USD' && i.qty * i.cost > 0)
@@ -192,6 +192,11 @@ export function makeCore(S){
     for (const [id, q] of Object.entries(S.equity)){
       if (q.void) continue;
       mv(q.accountId, q.date, q.kind === 'out' ? -(+q.amount || 0) : (+q.amount || 0), 'own', q.kind === 'out' ? 'Owner took money out' : 'Owner put money in', q.note || '', `data-act="openEquity" data-id="${id}"`, q.at);
+    }
+    // cash book: money in / money out typed by hand, with a reason and a note (not a sale, not an expense)
+    for (const [id, c] of Object.entries(S.cashbook || {})){
+      if (!c || c.void) continue;
+      mv(c.accountId, c.date, c.kind === 'out' ? -(+c.amount || 0) : (+c.amount || 0), 'cb', c.reason || (c.kind === 'out' ? 'Money out' : 'Money in'), c.note || '', `data-act="openCash" data-id="${id}"`, c.at, id);
     }
     for (const [id, k] of Object.entries(S.cashcounts)){
       const x = acc[k.accountId]; if (!x) continue;

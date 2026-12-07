@@ -35,6 +35,12 @@ This copy is already connected to the shop's Firebase project `comatico-fb3a4` (
 
 Changing the owners later means editing both `config.js` and the rules in Firebase.
 
+## Money in / out only (cash book)
+
+The shop uses the app as a simple cash book: **Money in** and **Money out**, each with an amount, a date, a reason from a short list (or typed with **Other…**) and an optional note. The Cash book page shows the balance now, money in and out for the month, every movement with the balance after it, and the total for each reason. **Download** gives all entries as a CSV file for Excel. A wrong entry is cancelled (tap it → Cancel entry) and the balance goes back.
+
+Sales, stock, purchases, customers, suppliers, expenses and reports are hidden. The owner switches between **Money in and out only** and **Full app** in Shop settings; nothing is deleted when switching. New copies start in the mode set by `startInSimpleMode` in `config.js`. Only owners see and use the cash book. Cash book entries move the money account balances but are neither sales nor expenses, so they don't change the profit in Reports if the full app is turned on later.
+
 ## Old debts (from before the app)
 
 Customers & credit → **Enter old debts** (owners): one row per customer with the amount still owed, an optional note (e.g. the paper invoice number) and the date it was owed as of. A name that matches an existing customer adds the debt to them; otherwise a new customer is created. Old debts add to what the customer owes, are not sales, are not counted in profit and don't change any money account. Payments settle the oldest debt first. A single old debt can also be added from a customer's page.
@@ -100,7 +106,7 @@ Every record is one Firestore document with `updatedAt` set by the server; delet
 
 | Collection | One document per | Key fields |
 |---|---|---|
-| `config/settings` | — | shopName, address, phone, prefix, footer |
+| `config/settings` | — | shopName, address, phone, prefix, footer, simpleMode (money in / out only) |
 | `members/{email}` | team member | name, code (invoice letter), role, active |
 | `products` | product | name, sku, category, brand, unit, price, cost, min, special (special order: no stock), active |
 | `customers`, `suppliers` | person or company | name, phone, … |
@@ -113,6 +119,7 @@ Every record is one Firestore document with `updatedAt` set by the server; delet
 | `accounts` | place money is kept | name, type (cash, safe, mobile, bank), currency (GNF or USD), opening, openingDate, active |
 | `transfers` | money moved between accounts | date, from, to, amount, toAmount, rate, fee, void |
 | `equity` | owner money in or out | date, kind (in/out), accountId, amount, void |
+| `cashbook` | cash book money in or out | date, kind (in/out), amount, accountId, reason, note, by, at, void |
 | `cashcounts` | end-of-day count | date, accountId, expected, counted, diff |
 | `rates/{YYYY-MM-DD}` | day's dollar rate | date, rate (GNF for 1 USD), by |
 | `debts` | customer debt from before the app | customerId, amount, date, note, void |

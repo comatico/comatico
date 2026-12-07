@@ -2,7 +2,7 @@
 // Data lives in the shop's own Firebase project (Cloud Firestore) and keeps working offline.
 'use strict';
 import * as F from './vendor/firebase.js';
-import { firebaseConfig, ownerEmails } from './config.js';
+import { firebaseConfig, ownerEmails, startInSimpleMode } from './config.js';
 import { COLS, EXP_CATS, METHOD_ACC, sum, r3, todayStr, parseNum, num, nf0, nf2, money, qtyFmt, fmtAcc, invNo, invNoS, makeCore, SHOP_DEFAULTS, shopInfoOf, enLettres, frNum, frQty, frDate, METHOD_FR, payLabelFrOf, montantEnLettres } from './core.js';
 const OWNERS = (Array.isArray(ownerEmails) ? ownerEmails : [ownerEmails]).map(e => String(e || '').trim().toLowerCase()).filter(Boolean);
 const ownerLetter = e => 'ABC'[OWNERS.indexOf(e)] || 'A';
@@ -17,7 +17,7 @@ const ADJ_REASONS = ['Opening stock','Stock count correction','Damaged or lost',
 const DEFAULT_CATS = ['Plumbing','Appliances','Electronics'];
 const ROUTES = ['home','sell','sales','stock','purchases','customers','suppliers','expenses','reports','money','shop','team'];
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const APP_VERSION = '2026-12-06 · 26';
+const APP_VERSION = '2026-12-07 · 27';
 const ACC_TYPES = {cash:'Cash', safe:'Safe', mobile:'Mobile money', bank:'Bank'};
 const DEFAULT_ACCOUNTS = [
   {id:'cash', name:'Cash box', type:'cash', currency:'GNF'},
@@ -44,7 +44,7 @@ const ICONS = {
   dollar:'<path d="M12 2v20"/><path d="M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
   team:'<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/><path d="M19 8h3M20.5 6.5v3"/>',
   dots:'<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>',
-  plus:'<path d="M12 5v14M5 12h14"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>', minus:'<path d="M5 12h14"/>',
   search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>',
   copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
@@ -90,7 +90,7 @@ const LIVE = {};
 const S = {
   auth:'loading', user:null, email:'', isOwner:false, fs:null, authObj:null,
   cacheLoaded:false, slow:false, online:navigator.onLine, unsynced:false, listenErr:'', installEvt:null, updateReady:false,
-  settings:{}, members:{}, products:{}, customers:{}, suppliers:{}, purchases:{}, adjustments:{}, sales:{}, payments:{}, expenses:{}, accounts:{}, transfers:{}, equity:{}, cashcounts:{}, rates:{}, debts:{}, supdebts:{}
+  settings:{}, members:{}, products:{}, customers:{}, suppliers:{}, purchases:{}, adjustments:{}, sales:{}, payments:{}, expenses:{}, accounts:{}, transfers:{}, equity:{}, cashcounts:{}, rates:{}, debts:{}, supdebts:{}, cashbook:{}
 };
 const freshCart = () => ({items:[], customerId:'', walkin:'', discount:'', paid:'', paidTouched:false, method:'Cash', accountId:'', date:todayStr(), note:'', q:'', deliverLater:false});
 const UI = {
@@ -102,6 +102,7 @@ const UI = {
   custQ:'', supQ:'',
   expMonth: todayStr().slice(0,7), exp:{date:todayStr(), category:'Rent', amount:'', method:'Cash', accountId:'', note:''}, accSetup:null, rateQuick:'', rateCheck:null, confirmExp:'',
   repPeriod:'d:today',
+  cashMonth: todayStr().slice(0,7), cashKind:'',
   shop:null,
   team:{email:'', name:'', code:''},
   gate:{mode:'signin', email:'', password:'', err:'', note:'', busy:false},
@@ -164,6 +165,14 @@ const accName = id => (S.accounts[id] || {}).name || 'No account';
 const accCur = id => (S.accounts[id] || {}).currency || 'GNF';
 const isUSD = id => accCur(id) === 'USD';
 const forStaff = a => S.isOwner || a.type !== 'safe';
+/* ----- money in / out only (simple mode): a cash book instead of sales, stock and purchases ----- */
+const CASH_IN = ['Sales of the day','Customer paid a debt','Owner put money in','Taken from the bank'];
+const CASH_OUT = ['Goods & suppliers','Rent','Salaries','Transport','Electricity & water','Phone & internet','Taxes & fees','Owner took money out','Put in the bank'];
+const SIMPLE_VIEWS = ['home','money','team','shop'];
+const simple = () => S.settings.simpleMode != null ? !!S.settings.simpleMode : !!startInSimpleMode;
+const cashLabel = c => c.reason || (c.kind === 'out' ? 'Money out' : 'Money in');
+// the short list, then the reasons typed before, so they can be picked again
+function cashReasons(kind){ const s = new Set(kind === 'out' ? CASH_OUT : CASH_IN); Object.values(S.cashbook).forEach(c => { if (c && !c.void && (c.kind === 'out' ? 'out' : 'in') === kind && c.reason) s.add(c.reason); }); return [...s]; }
 function saleAccId(s){ if (s.accountId && S.accounts[s.accountId]) return s.accountId; const m = METHOD_ACC[s.method]; return m && S.accounts[m] ? m : ''; }
 function defaultAcc(){ const l = accList(a => a.currency !== 'USD' && forStaff(a)); const c = l.find(([id]) => id === 'cash'); return (c || l[0] || [''])[0]; }
 function accSelect(id, bind, cur, o = {}){
@@ -488,7 +497,9 @@ async function emailSubmit(){
 }
 
 /* ================= render shell ================= */
-const NAV = () => [
+const NAV = () => simple() ? [
+  {group:'Money', items:[['home','Cash book','wallet'], ...(S.isOwner ? [['money','Money accounts','bank']] : [])]}
+] : [
   {group:'Daily', items:[['home','Dashboard','home'], ['sell','New sale','cart'], ['sales','Sales & invoices','receipt'], ['expenses','Expenses','wallet']]},
   {group:'Goods', items:[['stock','Stock','box'], ['purchases','Purchases & imports','truck'], ['suppliers','Suppliers','store']]},
   {group:'Money', items:[['customers','Customers & credit','users'], ...(S.isOwner ? [['money','Money accounts','bank']] : []), ['reports','Reports','chart']]}
@@ -509,7 +520,7 @@ function renderRail(){
     <div class="rail-foot">
       ${S.isOwner ? `<a class="navlink" href="#team"${UI.view === 'team' ? ' aria-current="page"' : ''}>${ic('team')}<span>Team</span></a>` : ''}
       <a class="navlink" href="#shop"${UI.view === 'shop' ? ' aria-current="page"' : ''}>${ic('sliders')}<span>Shop settings</span></a>
-      <button type="button" class="navlink" data-act="openRates">${ic('dollar')}<span>${D.rate ? `1 USD = ${money(D.rate.rate)} GNF` : 'Dollar rate not set'}</span>${D.rate && !rateIsToday() ? '<span class="badge">old</span>' : ''}</button>
+      ${simple() ? '' : `<button type="button" class="navlink" data-act="openRates">${ic('dollar')}<span>${D.rate ? `1 USD = ${money(D.rate.rate)} GNF` : 'Dollar rate not set'}</span>${D.rate && !rateIsToday() ? '<span class="badge">old</span>' : ''}</button>`}
       <div class="sync"><span class="dot ${cls}"></span><span>${txt}</span></div>
       <div class="who">${esc(S.email)} · invoices ${esc(mySeries())}</div>
     </div>`;
@@ -517,6 +528,12 @@ function renderRail(){
 function renderTabbar(){
   const more = ['sales','customers','suppliers','expenses','reports','money','shop','team'].includes(UI.view);
   const t = (r, l, i, cls = '') => `<a class="tab ${cls}" href="#${r}"${UI.view === r ? ' aria-current="page"' : ''}><span class="ti">${ic(i)}</span>${l}</a>`;
+  if (simple()){
+    const b = (act, l, i) => `<button class="tab" type="button" data-act="${act}"><span class="ti">${ic(i)}</span>${l}</button>`;
+    $('#tabbar').innerHTML = t('home','Cash book','wallet') + (S.isOwner ? b('cashIn','Money in','plus') + b('cashOut','Money out','minus') + t('money','Accounts','bank') : '') +
+      `<button class="tab" type="button" data-act="more"${['shop','team'].includes(UI.view) ? ' aria-current="page"' : ''}><span class="ti">${ic('dots')}</span>More</button>`;
+    return;
+  }
   $('#tabbar').innerHTML = t('home','Home','home') + t('stock','Stock','box') + t('sell','Sell','cart','sell') + t('purchases','Buy','truck') +
     `<button class="tab" type="button" data-act="more"${more ? ' aria-current="page"' : ''}><span class="ti">${ic('dots')}</span>More</button>`;
 }
@@ -529,7 +546,7 @@ function withFocus(container, fn){
 }
 function banners(){
   let h = '';
-  if (S.isOwner && S.cacheLoaded && LIVE.rates !== undefined && !rateIsToday()) h += `<div class="banner"><div style="flex:1;min-width:200px"><b>Enter today’s dollar rate</b><span class="sub">${D.rate ? `Last rate: ${money(D.rate.rate)} GNF for 1 USD, on ${fdate(D.rate.date)}.` : 'No rate entered yet.'} It’s used for imports, buying dollars and dollar payments.</span></div><div class="inline"><input id="rate-quick" class="inp n" style="width:130px" inputmode="decimal" placeholder="GNF for 1 USD" value="${esc(UI.rateQuick)}" data-bind="rateQuick" aria-label="Today's dollar rate"><button type="button" class="btn primary sm" data-act="saveRateQuick">Save</button></div></div>`;
+  if (S.isOwner && !simple() && S.cacheLoaded && LIVE.rates !== undefined && !rateIsToday()) h += `<div class="banner"><div style="flex:1;min-width:200px"><b>Enter today’s dollar rate</b><span class="sub">${D.rate ? `Last rate: ${money(D.rate.rate)} GNF for 1 USD, on ${fdate(D.rate.date)}.` : 'No rate entered yet.'} It’s used for imports, buying dollars and dollar payments.</span></div><div class="inline"><input id="rate-quick" class="inp n" style="width:130px" inputmode="decimal" placeholder="GNF for 1 USD" value="${esc(UI.rateQuick)}" data-bind="rateQuick" aria-label="Today's dollar rate"><button type="button" class="btn primary sm" data-act="saveRateQuick">Save</button></div></div>`;
   if (S.updateReady) h += `<div class="banner info"><div style="flex:1"><b>A new version of the app is ready.</b><span class="sub">Reload to start using it. Nothing you entered is lost.</span></div><button type="button" class="btn primary sm" data-act="reload">Reload</button></div>`;
   if (!S.online) h += `<div class="banner info"><div><b>You’re offline.</b><span class="sub">Keep working. Sales, payments and expenses are saved on this device and upload on their own when the internet is back.</span></div></div>`;
   else if (S.listenErr) h += `<div class="banner"><div><b>The connection to the database stopped.</b><span class="sub">Reload the page to reconnect. Nothing saved on this device is lost.</span></div></div>`;
@@ -537,18 +554,20 @@ function banners(){
 }
 function mobileTop(){
   const [cls, txt] = syncInfo();
-  return `<div class="mtop"><span class="brand-mark">${esc(initials())}</span><span class="brand-name">${esc(shopName())}</span><button type="button" class="ratechip${D.rate && !rateIsToday() ? ' old' : ''}" data-act="openRates" aria-label="Dollar rate">$ ${D.rate ? money(D.rate.rate) : '—'}</button><span class="dot ${cls}" title="${esc(txt)}"></span></div>`;
+  return `<div class="mtop"><span class="brand-mark">${esc(initials())}</span><span class="brand-name">${esc(shopName())}</span>${simple() ? '' : `<button type="button" class="ratechip${D.rate && !rateIsToday() ? ' old' : ''}" data-act="openRates" aria-label="Dollar rate">$ ${D.rate ? money(D.rate.rate) : '—'}</button>`}<span class="dot ${cls}" title="${esc(txt)}"></span></div>`;
 }
 const VIEWS = {};
 function renderView(){
   const v = $('#view');
   if ((UI.view === 'team' || UI.view === 'money') && !S.isOwner) UI.view = 'home';
-  withFocus(v, () => { v.innerHTML = mobileTop() + banners() + (VIEWS[UI.view] || VIEWS.home)(); });
+  const view = simple() && UI.view === 'home' ? VIEWS.cash : (VIEWS[UI.view] || VIEWS.home);
+  withFocus(v, () => { v.innerHTML = mobileTop() + banners() + view(); });
 }
 function renderAll(){
   const ready = S.auth === 'ready';
   $('#gate').hidden = ready; $('#app').hidden = !ready; $('#tabbar').hidden = !ready;
   if (!ready){ renderGate(); return; }
+  if (simple() && !SIMPLE_VIEWS.includes(UI.view)) UI.view = 'home';
   renderRail(); renderTabbar(); renderView();
 }
 let raf = 0;
@@ -1017,8 +1036,11 @@ VIEWS.money = function(){
   const byKind = k => sum(rowsM.filter(r => r.kind === k), r => r.amt);
   const neg = v => Math.round(v) ? '−' + money(v) : '0';
   const ownIn = sum(rowsM.filter(r => r.kind === 'own' && r.amt > 0), r => r.amt), ownOut = -sum(rowsM.filter(r => r.kind === 'own' && r.amt < 0), r => r.amt);
+  const cbIn = sum(rowsM.filter(r => r.kind === 'cb' && r.amt > 0), r => r.amt), cbOut = -sum(rowsM.filter(r => r.kind === 'cb' && r.amt < 0), r => r.amt);
+  const line = (label, v, show) => show ? `<div class="row"><span class="muted">${label}</span><span>${v}</span></div>` : '';
+  const full = !simple();
   const recent = accs.flatMap(([id, a]) => D.acc[id].rows.map(r => ({...r, acc: a.name, cur: a.currency}))).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : String(b.at).localeCompare(String(a.at))).slice(0, 20);
-  return head(`<button type="button" class="btn" data-act="cashCount">Count cash</button><button type="button" class="btn" data-act="ownerMoney">Owner money</button><button type="button" class="btn primary" data-act="newTransfer">Transfer</button>`) +
+  return head(`<button type="button" class="btn" data-act="cashCount">Count cash</button>${simple() ? '' : '<button type="button" class="btn" data-act="ownerMoney">Owner money</button>'}<button type="button" class="btn primary" data-act="newTransfer">Transfer</button>`) +
   `<section class="tiles">
     ${tileRaw('All GNF accounts', `${short(gnf)}<small>GNF</small>`, `${gnfAccs.length} account${gnfAccs.length === 1 ? '' : 's'}`, '', 'hl', `${money(gnf)} GNF`)}
     ${accs.map(([id, a]) => { const x = D.acc[id], lc = x.lastCount; return `<button type="button" class="tile" data-act="openAccount" data-id="${id}"><span class="k">${esc(a.name)}</span><span class="v${x.bal < 0 ? ' negv' : ''}" title="${esc(fmtAcc(x.bal, a.currency))}">${a.currency === 'USD' ? esc(fmtAcc(x.bal, 'USD')) : `${short(x.bal)}<small>GNF</small>`}</span><span class="s">${a.currency === 'USD' && curRate() ? `≈ ${short(x.bal * curRate())} GNF at ${money(curRate())}` : esc(ACC_TYPES[a.type] || '')}${lc ? ` · counted ${fdateShort(lc.date)}` : ''}</span></button>`; }).join('')}
@@ -1028,17 +1050,64 @@ VIEWS.money = function(){
       ${recent.length ? `<div class="list">${recent.map(r => `<${r.act ? 'button type="button"' : 'div'} class="li" ${r.act || ''}><span class="nm"><b>${esc(r.what)}</b><span class="sub">${fdateShort(r.date)} · ${esc(r.acc)}${r.sub ? ' · ' + esc(r.sub) : ''}</span></span><span class="amt ${r.amt < 0 ? 'out' : 'in'}">${r.amt > 0 ? '+' : '−'}${esc(fmtAcc(Math.abs(r.amt), r.cur))}</span></${r.act ? 'button' : 'div'}>`).join('')}</div>` : emptyBox('No movements yet', 'Sales, payments, expenses and transfers will show here.')}
     </section>
     <section class="panel"><div class="panel-h"><h2>${MON[+mth.slice(5) - 1]} in the GNF accounts</h2></div><div class="panel-b"><div class="totals">
-      <div class="row"><span class="muted">Received from customers</span><span>${money(byKind('sale'))}</span></div>
-      <div class="row"><span class="muted">Spent on expenses</span><span>${neg(-byKind('exp'))}</span></div>
-      <div class="row"><span class="muted">Paid for purchases (suppliers, freight, customs…)</span><span>${neg(-byKind('sup'))}</span></div>
-      <div class="row"><span class="muted">Owner took out</span><span>${neg(ownOut)}</span></div>
-      <div class="row"><span class="muted">Owner put in</span><span>${money(ownIn)}</span></div>
-      <div class="row"><span class="muted">Transfers, fees and count differences</span><span>${money(byKind('tr') + byKind('count'))}</span></div>
+      ${simple() ? line('Money in (cash book)', money(cbIn), true) + line('Money out (cash book)', neg(cbOut), true) : ''}
+      ${line('Received from customers', money(byKind('sale')), full || byKind('sale'))}
+      ${line('Spent on expenses', neg(-byKind('exp')), full || byKind('exp'))}
+      ${line('Paid for purchases (suppliers, freight, customs…)', neg(-byKind('sup')), full || byKind('sup'))}
+      ${line('Owner took out', neg(ownOut), full || ownOut)}
+      ${line('Owner put in', money(ownIn), full || ownIn)}
+      ${full ? line('Other money in (cash book)', money(cbIn), cbIn) + line('Other money out (cash book)', neg(cbOut), cbOut) : ''}
+      ${line('Transfers, fees and count differences', money(byKind('tr') + byKind('count')), full || byKind('tr') + byKind('count'))}
       <div class="row grand"><span>Change this month</span><span>${money(sum(rowsM, r => r.amt))} <small class="sub">GNF</small></span></div>
-    </div><p class="hint" style="margin-top:10px">Money the owner takes out isn’t an expense, so it doesn’t lower the profit in Reports.</p></div></section>
+    </div>${simple() ? '' : '<p class="hint" style="margin-top:10px">Money the owner takes out isn’t an expense, so it doesn’t lower the profit in Reports.</p>'}</div></section>
   </div>
   ${(() => { const hid = Object.entries(S.accounts).filter(([, a]) => a.active === false); if (!hid.length) return '';
     return `<section class="panel"><div class="panel-h"><h2>Hidden accounts</h2><span class="sub">Not counted in the totals above</span></div><div class="list">${hid.map(([id, a]) => `<div class="li"><span class="nm"><b>${esc(a.name)}</b><span class="sub">${esc(ACC_TYPES[a.type] || '')} · balance ${esc(fmtAcc((D.acc[id] || {}).bal || 0, a.currency))}</span></span><button type="button" class="btn sm" data-act="unhideAccount" data-id="${id}">Show again</button></div>`).join('')}</div></section>`; })()}`;
+};
+VIEWS.cash = function(){
+  const mk = UI.cashMonth || todayStr().slice(0, 7), cur = todayStr().slice(0, 7), kind = UI.cashKind || '';
+  const ready = S.isOwner && !loading() && hasAccounts();
+  const head = header('Money', 'Cash book', ready ? `<button type="button" class="btn" data-act="exportCash">${ic('download')}Download</button>` : '');
+  if (!S.isOwner) return head + `<section class="panel">${emptyBox('Only the owners use the cash book', 'Ask the owner to record money in and out.')}</section>`;
+  if (loading()) return head + `<section class="panel">${emptyBox('', '')}</section>`;
+  if (!hasAccounts()) return head + accountSetup();
+  const gnf = accList(a => a.currency !== 'USD').map(([id]) => id), multi = gnf.length > 1;
+  const bal = sum(gnf, id => (D.acc[id] || {}).bal || 0);
+  // the account's balance just after each entry, in the same order as the account page
+  const after = {};
+  for (const [id, x] of Object.entries(D.acc)){
+    let run = +(S.accounts[id] || {}).opening || 0;
+    x.rows.slice().sort((p, q) => p.date < q.date ? -1 : p.date > q.date ? 1 : String(p.at).localeCompare(String(q.at))).forEach(r => { run += r.amt; if (r.kind === 'cb' && r.ref) after[r.ref] = run; });
+  }
+  const month = Object.entries(S.cashbook).filter(([, c]) => c && !c.void && String(c.date || '').slice(0, 7) === mk).map(([id, c]) => ({...c, id, amount: +c.amount || 0, out: c.kind === 'out'}));
+  const tIn = sum(month.filter(c => !c.out), c => c.amount), tOut = sum(month.filter(c => c.out), c => c.amount);
+  const shown = month.filter(c => !kind || (kind === 'out') === c.out).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : String(b.at || '').localeCompare(String(a.at || '')));
+  const by = {};
+  for (const c of month){ const k = cashLabel(c); by[k] = by[k] || {in: 0, out: 0}; by[k][c.out ? 'out' : 'in'] += c.amount; }
+  const reasons = Object.entries(by).sort((a, b) => (b[1].in + b[1].out) - (a[1].in + a[1].out));
+  const ml = esc(mlabel(mk));
+  return head + `
+  <div class="cbtns"><button type="button" class="cbtn in" data-act="cashIn">${ic('plus')}Money in</button><button type="button" class="cbtn out" data-act="cashOut">${ic('minus')}Money out</button></div>
+  <section class="tiles">
+    ${tileRaw('Balance now', `${short(bal)}<small>GNF</small>`, multi ? `${gnf.length} accounts` : esc(accName(gnf[0])), '#money', 'hl', `${money(bal)} GNF`)}
+    ${tile('Money in', tIn, ml)}
+    ${tile('Money out', tOut, ml)}
+    ${tile('In minus out', tIn - tOut, ml, '', tIn - tOut < 0 ? 'neg' : '')}
+  </section>
+  <div class="cb-bar">
+    <div class="inline"><button type="button" class="btn sm" data-act="cashMonth" data-v="-1" aria-label="Previous month">‹</button><b class="cb-month">${ml}</b><button type="button" class="btn sm" data-act="cashMonth" data-v="1" aria-label="Next month"${mk >= cur ? ' disabled' : ''}>›</button></div>
+    <div class="chips" role="group" aria-label="Show">${[['', 'All'], ['in', 'Money in'], ['out', 'Money out']].map(([v, l]) => `<button type="button" class="chip" data-act="cashKind" data-v="${v}" aria-pressed="${kind === v}">${l}</button>`).join('')}</div>
+  </div>
+  <div class="grid2">
+    <section class="panel"><div class="panel-h"><h2>Movements</h2><span class="sub">${shown.length} in ${ml}</span></div>
+      ${shown.length ? `<div class="list cb-list">${shown.map(c => `<button type="button" class="li" data-act="openCash" data-id="${c.id}"><span class="nm"><b>${esc(cashLabel(c))}</b><span class="sub">${fdateShort(c.date)}${c.note ? ' · ' + esc(c.note) : ''}${multi ? ' · ' + esc(accName(c.accountId)) : ''}</span></span><span class="amt ${c.out ? 'out' : 'in'}">${c.out ? '−' : '+'}${money(c.amount)}${after[c.id] != null ? `<span class="sub">balance ${money(after[c.id])}</span>` : ''}</span></button>`).join('')}</div>`
+        : emptyBox(month.length ? 'Nothing to show' : 'No money in or out yet', month.length ? 'Tap All to see every movement.' : mk === cur ? 'Tap Money in or Money out to record the first one.' : 'Nothing was recorded this month.')}
+    </section>
+    <section class="panel"><div class="panel-h"><h2>By reason</h2><span class="sub">${ml}</span></div>
+      ${reasons.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>Reason</th><th class="n">In</th><th class="n">Out</th></tr></thead><tbody>${reasons.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v.in ? money(v.in) : ''}</td><td class="n">${v.out ? money(v.out) : ''}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td class="n">${money(tIn)}</td><td class="n">${money(tOut)}</td></tr></tbody></table></div>`
+        : '<div class="panel-b"><p class="sub">The total for each reason shows here.</p></div>'}
+    </section>
+  </div>`;
 };
 function rateModal(){
   const st = {rate: rateIsToday() ? String(D.rate.rate) : '', date: todayStr()};
@@ -1061,10 +1130,10 @@ async function saveRate(v, date){
   return write([{col:'rates', id: date || todayStr(), merge:false, data:{date: date || todayStr(), rate: r, by: S.email, at: nowIso()}}], `Dollar rate saved: ${money(r)} GNF`);
 }
 function accountSetup(){
-  if (!UI.accSetup) UI.accSetup = {date: todayStr(), rows: DEFAULT_ACCOUNTS.map(a => ({...a, on: true, opening: ''}))};
+  if (!UI.accSetup) UI.accSetup = {date: todayStr(), rows: DEFAULT_ACCOUNTS.map(a => ({...a, on: !simple() || a.id === 'cash', opening: ''}))};
   const s = UI.accSetup;
-  return `<section class="panel"><div class="panel-h"><h2>Set up the money accounts</h2></div><div class="panel-b stack">
-    <p class="sub">One account for each place the shop keeps money. Enter how much is in each one at the start of the day you pick. From then on, sales, customer payments, expenses, supplier payments and transfers keep the balances up to date.</p>
+  return `<section class="panel"><div class="panel-h"><h2>${simple() ? 'Start the cash book' : 'Set up the money accounts'}</h2></div><div class="panel-b stack">
+    <p class="sub">${simple() ? 'Where does the shop keep its money? Tick each place (most shops start with just the cash box) and enter how much is in it at the start of the day you pick. From then on, every money in and money out keeps the balance up to date.' : 'One account for each place the shop keeps money. Enter how much is in each one at the start of the day you pick. From then on, sales, customer payments, expenses, supplier payments and transfers keep the balances up to date.'}</p>
     <div class="field" style="max-width:260px"><label for="as-date">Balances at the start of</label><input id="as-date" class="inp" type="date" value="${esc(s.date)}" data-bind="accSetup.date"></div>
     <div class="scroll"><table class="tbl"><thead><tr><th>Use</th><th>Account</th><th>Currency</th><th class="n">Amount in it</th></tr></thead><tbody>
     ${s.rows.map((r, i) => `<tr><td><input type="checkbox" id="as-on-${i}" data-bind="accSetup.rows.${i}.on"${r.on ? ' checked' : ''} aria-label="Use ${esc(r.name)}"></td><td><input id="as-name-${i}" class="inp" style="min-width:150px" value="${esc(r.name)}" data-bind="accSetup.rows.${i}.name" aria-label="Account name"></td><td>${r.currency}</td><td><input id="as-open-${i}" class="inp n" style="width:150px" inputmode="decimal" value="${esc(r.opening)}" data-bind="accSetup.rows.${i}.opening" placeholder="0" aria-label="Amount in ${esc(r.name)} (${r.currency})"></td></tr>`).join('')}
@@ -1209,6 +1278,56 @@ function equityModal(qid){
     }
   });
 }
+function cashModal(kind){
+  if (!hasAccounts()){ closeAll(); location.hash = '#home'; return toast('First tell the app where the shop keeps its money.'); }
+  const multi = accList(a => a.currency !== 'USD').length > 1;
+  const st = {kind: kind === 'out' ? 'out' : 'in', amount: '', reason: '', other: false, otherText: '', note: '', date: todayStr(), accountId: defaultAcc()};
+  const m = openModal({state: st, live: true, title: () => st.kind === 'out' ? 'Money out' : 'Money in',
+    body: () => `<div class="form">
+      <div class="field full"><div class="seg" role="group" aria-label="Money in or money out">${[['in', 'Money in'], ['out', 'Money out']].map(([v, l]) => `<button type="button" data-act="kind" data-v="${v}" aria-pressed="${st.kind === v}">${l}</button>`).join('')}</div></div>
+      <div class="field"><label for="cb-amt">Amount (GNF)</label><input id="cb-amt" class="inp n" inputmode="decimal" value="${esc(st.amount)}" data-bind="amount" placeholder="0"></div>
+      <div class="field"><label for="cb-date">Date</label><input id="cb-date" class="inp" type="date" value="${esc(st.date)}" data-bind="date"></div>
+      <div class="field full"><span class="lbl">Reason</span><div class="chips" role="group" aria-label="Reason">${cashReasons(st.kind).map(r => `<button type="button" class="chip" data-act="reason" data-v="${esc(r)}" aria-pressed="${!st.other && st.reason === r}">${esc(r)}</button>`).join('')}<button type="button" class="chip" data-act="other" aria-pressed="${st.other}">Other…</button></div>
+        ${st.other ? `<input id="cb-other" class="inp" style="margin-top:8px" value="${esc(st.otherText)}" data-bind="otherText" placeholder="Type the reason">` : ''}</div>
+      ${multi ? `<div class="field"><label for="cb-acc">${st.kind === 'out' ? 'Taken from' : 'Put into'}</label>${accSelect('cb-acc', 'accountId', st.accountId)}</div>` : ''}
+      <div class="field full"><label for="cb-note">Note <span class="hint">(optional)</span></label><input id="cb-note" class="inp" value="${esc(st.note)}" data-bind="note" placeholder="${st.kind === 'out' ? 'e.g. Paid for the pipes from Mamadou' : 'e.g. Cash from today’s sales'}"></div>
+    </div>`,
+    foot: () => '<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-act="save">Save</button>',
+    acts: {
+      kind: el => { if (st.kind !== el.dataset.v){ st.kind = el.dataset.v; st.reason = ''; st.other = false; } m.render(); },
+      reason: el => { st.reason = !st.other && st.reason === el.dataset.v ? '' : el.dataset.v; st.other = false; m.render(); },
+      other: () => { st.other = !st.other; m.render(); if (st.other){ const i = document.getElementById('cb-other'); if (i) i.focus(); } },
+      save: async () => {
+        const a = num(st.amount); if (!(a > 0)) return toast('Enter the amount.');
+        const accId = multi && S.accounts[st.accountId] ? st.accountId : defaultAcc(), acc = S.accounts[accId];
+        if (!acc) return toast('Set up a money account first.');
+        const date = st.date || todayStr();
+        if (date > todayStr()) return toast('The date can’t be in the future.');
+        if (acc.openingDate && date < acc.openingDate) return toast(`${acc.name} starts on ${fdate(acc.openingDate)}. Pick a date from then on.`);
+        const reason = (st.other ? st.otherText : st.reason).trim();
+        if (await write([{col:'cashbook', id: uid(), merge:false, data:{date, kind: st.kind, amount: a, accountId: accId, reason, note: st.note.trim(), by: S.email, at: nowIso()}}], st.kind === 'out' ? 'Money out recorded' : 'Money in recorded')) m.close();
+      }
+    }
+  });
+  const amt = document.getElementById('cb-amt'); if (amt) amt.focus();
+}
+function cashEntryModal(cid){
+  const st = {confirm: false};
+  const m = openModal({state: st, live: true, title: () => (S.cashbook[cid] || {}).kind === 'out' ? 'Money out' : 'Money in',
+    body: () => { const c = S.cashbook[cid]; if (!c) return '<p class="sub">This entry isn’t available.</p>'; return `<div class="totals">
+      <div class="row"><span class="muted">Amount</span><span><b>${c.kind === 'out' ? '−' : '+'}${esc(fmtAcc(+c.amount || 0, accCur(c.accountId)))}</b></span></div>
+      <div class="row"><span class="muted">Reason</span><span>${esc(cashLabel(c))}</span></div>
+      ${c.note ? `<div class="row"><span class="muted">Note</span><span>${esc(c.note)}</span></div>` : ''}
+      <div class="row"><span class="muted">${c.kind === 'out' ? 'Taken from' : 'Put into'}</span><span>${esc(accName(c.accountId))}</span></div>
+      <div class="row"><span class="muted">Date</span><span>${fdate(c.date)}</span></div>
+      <div class="row"><span class="muted">Recorded by</span><span>${esc(staffName(c.by))}${c.at ? ' · ' + timeOf(c.at) : ''}</span></div>
+      ${c.void ? `<p class="errline">Cancelled${c.voidBy ? ' by ' + esc(staffName(c.voidBy)) : ''}</p>` : ''}</div>`; },
+    foot: () => { const c = S.cashbook[cid]; if (!c || c.void || !S.isOwner) return '<span class="spacer"></span><button type="button" class="btn primary" data-close>Done</button>';
+      return st.confirm ? confirmBar('Cancel this entry? The balance goes back to how it was.', 'voidC', 'Cancel entry') : '<button type="button" class="btn ghost danger" data-act="ask">Cancel entry</button><span class="spacer"></span><button type="button" class="btn primary" data-close>Done</button>'; },
+    acts: { ask: () => { st.confirm = true; m.render(); }, confirmNo: () => { st.confirm = false; m.render(); },
+      voidC: async () => { if (await write([{col:'cashbook', id: cid, data:{void: true, voidAt: nowIso(), voidBy: S.email}}], 'Entry cancelled')) m.close(); } }
+  });
+}
 function cashCountModal(accId){
   const cashAccs = accList(a => ['cash', 'safe'].includes(a.type));
   if (!cashAccs.length) return toast('Add a cash or safe account first.');
@@ -1262,7 +1381,11 @@ VIEWS.shop = function(){
   const counts = `${Object.keys(S.products).length} products · ${D.sales.length} invoices · ${Object.keys(S.purchases).length} purchases · ${Object.keys(S.customers).length} customers`;
   const startN = parseInt(f.invoiceStart, 10) || 1, nextShown = invNo(Math.max((D.maxNoBy[mySeries()] || 0) + 1, startN), mySeries());
   return header('Setup', 'Shop settings') +
-  `<section class="panel"><div class="panel-h"><h2>Invoice details</h2><span class="sub">Printed on every invoice, in French</span></div><div class="panel-b stack"><div class="form">
+  `${S.isOwner ? `<section class="panel"><div class="panel-h"><h2>How the shop uses the app</h2></div><div class="panel-b stack">
+    <div class="seg" role="group" aria-label="How the shop uses the app"><button type="button" data-act="setMode" data-v="simple" aria-pressed="${simple()}">Money in and out only</button><button type="button" data-act="setMode" data-v="full" aria-pressed="${!simple()}">Full app</button></div>
+    <p class="sub">${simple() ? 'A simple cash book: money in and money out, each with a reason and a note. Sales, stock, purchases and reports are hidden.' : 'Sales and invoices, stock, purchases and imports, customers, suppliers, expenses and reports.'} Switching doesn’t delete anything, and you can switch back at any time.</p>
+  </div></section>` : ''}
+  <section class="panel"><div class="panel-h"><h2>Invoice details</h2><span class="sub">Printed on every invoice, in French</span></div><div class="panel-b stack"><div class="form">
     <div class="field"><label for="sh-name">Shop name</label><input id="sh-name" class="inp" value="${esc(f.shopName)}" data-bind="shop.shopName"></div>
     <div class="field"><label for="sh-tag">Line under the name</label><input id="sh-tag" class="inp" value="${esc(f.tagline)}" data-bind="shop.tagline"></div>
     <div class="field full"><label for="sh-addr">Address</label><input id="sh-addr" class="inp" value="${esc(f.address)}" data-bind="shop.address"></div>
@@ -1317,7 +1440,7 @@ function closeModal(m){
 const closeAll = () => { while (MODALS.length) closeModal(MODALS[MODALS.length - 1]); };
 
 function moreSheet(){
-  const items = [['rates','Dollar rate','dollar'], ['sales','Sales & invoices','receipt'], ['customers','Customers & credit','users'], ['suppliers','Suppliers','store'], ['expenses','Expenses','wallet'], ...(S.isOwner ? [['money','Money accounts','bank']] : []), ['reports','Reports','chart'], ...(S.isOwner ? [['team','Team','team']] : []), ['shop','Shop settings','sliders']];
+  const items = simple() ? [...(S.isOwner ? [['money','Money accounts','bank'], ['team','Team','team']] : []), ['shop','Shop settings','sliders']] : [['rates','Dollar rate','dollar'], ['sales','Sales & invoices','receipt'], ['customers','Customers & credit','users'], ['suppliers','Suppliers','store'], ['expenses','Expenses','wallet'], ...(S.isOwner ? [['money','Money accounts','bank']] : []), ['reports','Reports','chart'], ...(S.isOwner ? [['team','Team','team']] : []), ['shop','Shop settings','sliders']];
   openModal({title: () => 'More', live: true, body: () => `<div class="navgroup">${items.map(([r, l, i]) => `<button type="button" class="navlink" data-act="go" data-to="${r}"${UI.view === r ? ' aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}</div><div class="sync"><span class="dot ${syncInfo()[0]}"></span>${syncInfo()[1]}</div><div class="sync"><span>${esc(S.email)}${S.isOwner ? ' · owner' : ''} · version ${esc(APP_VERSION)}</span></div>`});
 }
 
@@ -2341,6 +2464,21 @@ const ACT = {
   openTransfer: el => transferModal(el.dataset.id),
   ownerMoney: () => equityModal(null),
   openEquity: el => equityModal(el.dataset.id),
+  cashIn: () => S.isOwner ? cashModal('in') : toast('Only the owners record money in and out.'),
+  cashOut: () => S.isOwner ? cashModal('out') : toast('Only the owners record money in and out.'),
+  openCash: el => cashEntryModal(el.dataset.id),
+  cashMonth: el => { const n = addMonths(UI.cashMonth || todayStr().slice(0, 7), +el.dataset.v || 0); if (n <= todayStr().slice(0, 7)){ UI.cashMonth = n; renderView(); } },
+  cashKind: el => { UI.cashKind = el.dataset.v || ''; renderView(); },
+  exportCash: () => {
+    const rows = [['Date', 'In / out', 'Amount', 'Currency', 'Reason', 'Note', 'Account', 'Recorded by', 'Status']];
+    const list = Object.values(S.cashbook).filter(Boolean).sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.at || '').localeCompare(String(b.at || '')));
+    for (const c of list) rows.push([c.date, c.kind === 'out' ? 'Out' : 'In', +c.amount || 0, accCur(c.accountId), cashLabel(c), c.note || '', accName(c.accountId), staffName(c.by).replace(' (you)', ''), c.void ? 'Cancelled' : '']);
+    saveFile(`cash-book-${todayStr()}.csv`, toCsv(rows), 'text/csv');
+  },
+  setMode: async el => {
+    const on = el.dataset.v === 'simple'; if (on === simple()) return;
+    if (await write([{col:'config', id:'settings', data:{simpleMode: on}}], on ? 'Switched to money in and out only' : 'Switched to the full app')){ UI.view = 'shop'; renderAll(); }
+  },
   cashCount: () => cashCountModal(''),
   openRates: () => rateModal(),
   saveRateQuick: async () => { if (await saveRate(UI.rateQuick, todayStr())){ UI.rateQuick = ''; renderView(); } },
